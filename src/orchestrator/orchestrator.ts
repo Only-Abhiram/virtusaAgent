@@ -1,90 +1,118 @@
-import WorkflowStateManager from "./workFlowStateManager";
-import { OrchestratorState, OrchestratorResult } from "./state";
+
+import { Session } from "../sessionManagement/newSessionstate";
+import { OrchestratorResult } from "./state";
+import { tools, systemPrompt } from "./orchestratorTools";
+import { getAgent } from "../llms/modelSelector";
+import { AgentOutput } from "./agentOutputSchema";
+
 export default class Orchestrator {
 
-    constructor(
-        private stateManager: WorkflowStateManager
-    ) { }
-
-    async process(customerId:string, sessionId:string, message:string ) {
-        
-        let state : OrchestratorState | null | undefined 
-        
-        // 1. Retrieve previous state
-        state = await this.stateManager.getState(sessionId);
-
-        // 2. Create initial state if this is a new workflow
-        if (!state) {
-            state = await this.stateManager.createState(customerId, sessionId);
-        }
-
-        // 3. Add incoming message
-        state.messages.push({
-            role: "user",
-            content: message
-        });
-
-        // 4. Execute orchestration logic
-        const result = await this.execute(state);
-
-        // 5. Save updated state
-        await this.stateManager.updateState(
-            sessionId,
-            result.updatedState
-        );
-
-        // 6. Return response
-        return result.response;
-    }
-
     async execute(
-        state: OrchestratorState
+        session: Session,
+        message: string
     ): Promise<OrchestratorResult> {
 
-        // 1. Prepare input for the agent
-        const input = {
-            messages: state.messages,
-            context: {
-                customerId: state.customerId,
-                currentIntent: state.currentIntent,
-                workflowStatus: state.workflowStatus,
-                currentStep: state.currentStep,
-                collectedInformation: state.collectedInformation,
-                missingInformation: state.missingInformation,
-                toolResults: state.toolResults
-            }
+        // 1. Add the incoming user message
+        session.messages.push({
+            role: "user",
+            content: message,
+            timestamp: new Date()
+        });
+
+
+        // 2. Prepare context for the agent along with the System Prompt
+        const contextualSystemPrompt = `${systemPrompt}
+
+---
+CURRENT SESSION STATE (use this as ground truth; update fields in your final structured output):
+- Customer ID: ${session.customerId}
+- Current Intent: ${session.currentIntent ?? "None"}
+- Workflow Status: ${session.workflowStatus}
+- Current Step: ${session.currentStep ?? "None"}
+- Collected Information: ${JSON.stringify(session.collectedInformation)}
+- Missing Information: ${JSON.stringify(session.missingInformation)}
+- Previous Tool Results: ${JSON.stringify(session.toolResults)}
+`;
+
+
+        // create the Agent
+        const agent = getAgent("medium", {
+            tools,
+            systemPrompt: contextualSystemPrompt
+        })
+
+        // Convert everything into single messages array and invoke the ReAct agent
+        const result = await agent.invoke({
+            messages: session.messages.map((m) => ({
+                role: m.role,
+                content: m.content,
+            })),
+        });
+
+        // 5. Extract the structured decision
+        const decision: AgentOutput = result.structuredResponse;
+
+        // 6. Save only the assistant's final message in your MessageSchema format
+        session.messages.push({
+            role: "assistant",
+            content: decision.message,
+            timestamp: new Date(),
+        });
+
+        // 7. Merge the updated state back into the session
+        session.currentIntent = decision.state.currentIntent;
+        session.currentStep = decision.state.currentStep;
+        session.collectedInformation = {
+            ...session.collectedInformation,
+            ...arrayToRecord(decision.state.collectedInformation),
         };
-        // 2. Invoke the ReAct agent
-        // Internally handles reasoning and tool execution
-        const result = await agent.invoke(input);
+        session.missingInformation = decision.state.missingInformation;
+        session.toolResults = {
+            ...session.toolResults,
+            ...toolResultsToRecord(decision.state.toolResults),
+        };
 
-        // 3. Extract structured final response
-        const decision = await extractResponse(
-            result.messages
-        );
+        session.updatedAt = new Date();
 
-        // 4. Update state
-        state.messages = result.messages;
-
+        //return the result = [response + updated Session state]
         switch (decision.type) {
-
             case "FOLLOW_UP":
-                state.workflowStatus = "WAITING_FOR_USER";
-                break;
+                session.workflowStatus = "WAITING_FOR_USER";
+                return {
+                    type: "FOLLOW_UP",
+                    message: decision.message,
+                    updatedState: session,
+                };
 
             case "FINAL_RESPONSE":
-                state.workflowStatus = "COMPLETED";
-                break;
+                session.workflowStatus = "COMPLETED";
+                return {
+                    type: "FINAL_RESPONSE",
+                    message: decision.message,
+                    updatedState: session,
+                };
 
             case "ESCALATE":
-                state.workflowStatus = "ESCALATED";
-                break;
+                session.workflowStatus = "ESCALATED";
+                return {
+                    type: "ESCALATE",
+                    message: decision.message,
+                    reason: decision.reason ?? "Escalated by orchestrator", // handles nullable reason from AgentOutputSchema
+                    updatedState: session,
+                };
         }
-
-        // 5. Return to chat service
-        return {
-            ...decision,
-            updatedState: state
-        };
     }
+}
+
+
+function arrayToRecord(
+    items: Array<{ key: string; value: string }>
+): Record<string, any> {
+    return Object.fromEntries(items.map((item) => [item.key, item.value]));
+}
+
+function toolResultsToRecord(
+    items: Array<{ toolName: string; result: string }>
+): Record<string, any> {
+    return Object.fromEntries(items.map((item) => [item.toolName, item.result]));
 }

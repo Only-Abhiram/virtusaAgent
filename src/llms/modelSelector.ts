@@ -1,21 +1,25 @@
-import { createAgent } from "langchain";
+import { createAgent, tool } from "langchain";
 import { ChatOpenAI } from "@langchain/openai";
+import { z } from "zod";
+import { AgentOutputSchema, AgentOutput } from "../orchestrator/agentOutputSchema";
+
 import "dotenv/config";
+
 
 export type ComplexityLevel = "low" | "medium" | "high";
 
-// Free-tier models on Cloudflare Workers AI (10,000 free Neurons/day shared)
-const CLOUDFLARE_FREE_MODELS: Record<ComplexityLevel, string> = {
-  // Low: Fast & very light on your daily 10k Neuron budget
-  low: "@cf/meta/llama-3.1-8b-instruct-fp8-fast",
+const AZURE_DEPLOYED_MODELS: Record<ComplexityLevel, string> = {
+  // Low: Fast & very light
+  low: "gpt-4.1-mini", // deployment name from the azure foundry
 
-  // or llama-3.1-8b-instruct
   // Medium: Strong instruction-following & tool calling
-  medium: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+  medium: "gpt-4.1-mini",
 
   // High: Larger model for complex multi-step reasoning
-  high: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+  high: "gpt-4.1-mini",
 };
+
+
 
 interface AgentOptions {
   tools?: Parameters<typeof createAgent>[0]["tools"];
@@ -24,33 +28,36 @@ interface AgentOptions {
 
 
 
-export function getCloudflareAgent(
+
+
+export function getAgent(
   complexity: ComplexityLevel,
   options: AgentOptions = {}
 ) {
-  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
-  const apiToken = process.env.CLOUDFLARE_API_TOKEN;
 
-  if (!accountId || !apiToken) {
-    throw new Error("Missing CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN");
+  const endpoint = process.env.AZURE_ENDPOINT;
+  const deploymentName = "gpt-4.1-mini";
+  const apiKey = process.env.AZURE_API_KEY;
+
+  if (!endpoint || !apiKey) {
+    throw new Error("Missing AZURE_ENDPOINT value or AZURE_API_KEY");
   }
 
-  let selectedModel: string;
+  let selectedDeployedModel: string;
 
   if (complexity === "low") {
-    selectedModel = CLOUDFLARE_FREE_MODELS.low;
+    selectedDeployedModel = AZURE_DEPLOYED_MODELS.low;
   } else if (complexity === "medium") {
-    selectedModel = CLOUDFLARE_FREE_MODELS.medium;
+    selectedDeployedModel = AZURE_DEPLOYED_MODELS.medium;
   } else {
-    selectedModel = CLOUDFLARE_FREE_MODELS.high;
+    selectedDeployedModel = AZURE_DEPLOYED_MODELS.high;
   }
 
-  // Point ChatOpenAI to Cloudflare's OpenAI-compatible Workers AI endpoint
   const llm = new ChatOpenAI({
-    model: selectedModel,
-    apiKey: apiToken,
+    model: selectedDeployedModel,
+    apiKey: apiKey,
     configuration: {
-      baseURL: `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1`,
+      baseURL: endpoint,
     },
     temperature: 0,
   });
@@ -59,13 +66,16 @@ export function getCloudflareAgent(
     model: llm,
     tools: options.tools ?? [],
     systemPrompt: options.systemPrompt ?? "You are a helpful assistant.",
+    responseFormat: AgentOutputSchema
   });
 }
 
 
 
-import { tool } from "langchain";
-import { z } from "zod";
+
+
+
+
 
 // Simple dummy tool to test tool-calling capability
 const getCurrentWeather = tool(
@@ -81,39 +91,46 @@ const getCurrentWeather = tool(
   }
 );
 
-export async function testCloudflareAgent() {
+export async function testAgent() {
   console.log("--- 1. Testing 'low' tier (basic chat, no tools) ---");
   try {
-    const lowAgent = getCloudflareAgent("low");
+    const lowAgent = getAgent("low");
     const chatRes = await lowAgent.invoke({
       messages: [
-        { role: "user", content: "Reply with exactly: Cloudflare connected!" },
-      ],
+        {
+          role: "user",
+          content: "Acknowledge that Azure is connected. Return a FINAL_RESPONSE with the message 'Azure connected!'. Use null for currentIntent and currentStep, IDLE for workflowStatus, and empty objects and arrays for the remaining state fields."
+        }
+      ]
     });
-    const lastMsg = chatRes.messages[chatRes.messages.length - 1];
-    console.log("Low Tier Response:", lastMsg.content);
+
+    console.log(chatRes.structuredResponse);
+    // const lastMsg = chatRes.messages[chatRes.messages.length - 1];
+    // console.log("Low Tier Response:", lastMsg.content);
   } catch (err) {
     console.error("Low Tier Failed:", err);
   }
 
-  console.log("\n--- 2. Testing 'medium' tier (with tool calling) ---");
-  try {
-    const mediumAgent = getCloudflareAgent("medium", {
-      tools: [getCurrentWeather],
-      systemPrompt: "Use the weather tool whenever asked about weather.",
-    });
-    const toolRes = await mediumAgent.invoke({
-      messages: [
-        { role: "user", content: "What is the weather in Hyderabad?" },
-      ],
-    });
-    const lastToolMsg = toolRes.messages[toolRes.messages.length - 1];
-    console.log("Medium Tier Tool Response:", lastToolMsg.content);
-  } catch (err) {
-    console.error("Medium Tier Tool Failed:", err);
-  }
+  // console.log("\n--- 2. Testing 'medium' tier (with tool calling) ---");
+  // try {
+  //   const mediumAgent = getAgent("medium", {
+  //     tools: [getCurrentWeather],
+  //     systemPrompt: "Use the weather tool whenever asked about weather.",
+  //   });
+  //   const toolRes = await mediumAgent.invoke({
+  //     messages: [
+  //       { role: "user", content: "What is the weather in Hyderabad?" },
+  //     ],
+  //   });
+
+  //   console.log(toolRes);
+  //   // const lastToolMsg = toolRes.messages[toolRes.messages.length - 1];
+  //   // console.log("Medium Tier Tool Response:", lastToolMsg.content);
+  // } catch (err) {
+  //   console.error("Medium Tier Tool Failed:", err);
+  //  }
 }
 
 // Run the test
-testCloudflareAgent();
+// testAgent();
 

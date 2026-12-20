@@ -11,15 +11,25 @@ app.use(express.json());
 // Replace with actual bank authentication.
 app.use((req: any, _res, next) => {
   req.customerId = req.headers["x-customer-id"];
+  if (process.env.NODE_ENV === "development"){
+    req.customerId = "CUS-123";  
+    next();
+  }
+  else {
+    if (!req.customerId) {
+      return next(new Error("Unauthenticated"));
+    }
 
-  if (!req.customerId) {
-    return next(new Error("Unauthenticated"));
+    next();
   }
 
-  next();
 });
-
-app.post("/chat", async (req: any, res) => {
+app.get("/api/health", (req:any , res:any)=>{
+  return res.json({
+    message:"Working fine!"
+  });
+});
+app.post("/api/chat", async (req: any, res) => {
   try {
     const { message, sessionId } = req.body;
 

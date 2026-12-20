@@ -1,0 +1,122 @@
+[
+  {
+    "ticket_id": "SR-2026-1042",
+    "cif": "CIF10002",
+    "lan": "LN-2024-7731094",
+    "type": "BOUNCE_CHARGE_WAIVER",
+    "status": "OPEN",
+    "created_date": "2026-12-12",
+    "resolved_date": null,
+    "resolution_note": null
+  },
+  {
+    "ticket_id": "SR-2026-0988",
+    "cif": "CIF10003",
+    "lan": "LN-2021-3310982",
+    "type": "INTEREST_CERTIFICATE_REQUEST",
+    "status": "IN_PROGRESS",
+    "created_date": "2026-12-10",
+    "resolved_date": null,
+    "resolution_note": null
+  },
+  {
+    "ticket_id": "SR-2026-1015",
+    "cif": "CIF10004",
+    "lan": "LN-2023-5521908",
+    "type": "NOC_CLOSURE_LETTER",
+    "status": "IN_PROGRESS",
+    "created_date": "2026-12-08",
+    "resolved_date": null,
+    "resolution_note": null
+  },
+  {
+    "ticket_id": "SR-2026-1055",
+    "cif": "CIF10005",
+    "lan": "LN-2025-9012345",
+    "type": "RESTRUCTURING_ENQUIRY",
+    "status": "OPEN",
+    "created_date": "2026-12-14",
+    "resolved_date": null,
+    "resolution_note": null
+  },
+  {
+    "ticket_id": "SR-2026-1030",
+    "cif": "CIF10006",
+    "lan": "LN-2026-1122334",
+    "type": "BANK_MANDATE_CHANGE",
+    "status": "IN_PROGRESS",
+    "created_date": "2026-12-11",
+    "resolved_date": null,
+    "resolution_note": null
+  },
+  {
+    "ticket_id": "SR-2026-1048",
+    "cif": "CIF10007",
+    "lan": "LN-2026-6677889",
+    "type": "DEFERMENT_REQUEST",
+    "status": "OPEN",
+    "created_date": "2026-12-13",
+    "resolved_date": null,
+    "resolution_note": null
+  },
+  {
+    "ticket_id": "SR-2026-0891",
+    "cif": "CIF10009",
+    "lan": "LN-2024-8899001",
+    "type": "SETTLEMENT_OTS_REQUEST",
+    "status": "ESCALATED_COLLECTIONS",
+    "created_date": "2026-11-28",
+    "resolved_date": null,
+    "resolution_note": null
+  },
+  {
+    "ticket_id": "SR-2026-1060",
+    "cif": "CIF10010",
+    "lan": "LN-2025-3344556",
+    "type": "EMI_START_DATE_ENQUIRY",
+    "status": "OPEN",
+    "created_date": "2026-12-15",
+    "resolved_date": null,
+    "resolution_note": null
+  },
+  {
+    "ticket_id": "SR-2026-0955",
+    "cif": "CIF10011",
+    "lan": "LN-2025-5566778",
+    "type": "DEFERMENT_REQUEST",
+    "status": "RESOLVED",
+    "created_date": "2026-10-28",
+    "resolved_date": "2026-11-02",
+    "resolution_note": "Approved: Nov-2026 EMI deferred by 1 month. Fee Rs 1,180 charged. Interest for the month added to outstanding."
+  },
+  {
+    "ticket_id": "SR-2026-1051",
+    "cif": "CIF10012",
+    "lan": "LN-2025-7788990",
+    "type": "MANDATE_RENEWAL",
+    "status": "OPEN",
+    "created_date": "2026-12-14",
+    "resolved_date": null,
+    "resolution_note": null
+  },
+  {
+    "ticket_id": "SR-2026-0700",
+    "cif": "CIF10008",
+    "lan": "LN-2024-4455667",
+    "type": "ADDRESS_UPDATE",
+    "status": "RESOLVED",
+    "created_date": "2026-08-02",
+    "resolved_date": "2026-08-04",
+    "resolution_note": "Address updated after OTP verification."
+  },
+  {
+    "ticket_id": "SR-2026-0612",
+    "cif": "CIF10001",
+    "lan": "LN-2025-8849201",
+    "type": "REPAYMENT_SCHEDULE_REQUEST",
+    "status": "RESOLVED",
+    "created_date": "2026-06-18",
+    "resolved_date": "2026-06-18",
+    "resolution_note": "Schedule sent to registered email."
+  }
+]
