@@ -1,5 +1,17 @@
 import express from "express";
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import "dotenv/config";
 import handleChat from "./handleChat";
+import {
+  storeAuthCustomerSession,
+} from "./auth/auth";
+import { verifyCifAndEmail } from "./auth/customerIdentity";
+import { authenticateSessionToken } from "./auth/authMiddleware";
+import {
+  createSessionToken,
+  getSessionTokenExpiry,
+} from "./auth/sessionToken";
 
 const PORT = process.env.PORT || 3000;
 
@@ -7,50 +19,87 @@ const app = express();
 
 app.use(express.json());
 
-// Demo authentication middleware.
-// Replace with actual bank authentication.
-app.use((req: any, _res, next) => {
-  req.customerId = req.headers["x-customer-id"];
-  if (process.env.NODE_ENV === "development"){
-    req.customerId = "CUS-123";  
-    next();
-  }
-  else {
-    if (!req.customerId) {
-      return next(new Error("Unauthenticated"));
-    }
-
-    next();
-  }
-
+const loginRequestSchema = z.object({
+  cif: z.string().trim().min(1).max(64),
+  email: z.string().trim().email().max(254),
 });
-app.get("/api/health", (req:any , res:any)=>{
-  return res.json({
-    message:"Working fine!"
-  });
-});
-app.post("/api/chat", async (req: any, res) => {
+
+app.post("/api/login", async (request, response) => {
+  if (
+    process.env.NODE_ENV === "production" ||
+    process.env.DEMO_AUTH_ENABLED !== "true"
+  ) {
+    response.status(503).json({
+      error: "Demo CIF/email login is disabled. Configure an approved identity provider.",
+    });
+    return;
+  }
+
+  const credentials = loginRequestSchema.safeParse(request.body);
+  if (!credentials.success) {
+    response.status(400).json({ error: "A valid CIF and email are required." });
+    return;
+  }
+
   try {
-    const { message, sessionId } = req.body;
-
-    if (!message) {
-      return res.status(400).json({
-        error: "Message is required"
-      });
+    const { cif, email } = credentials.data;
+    if (!verifyCifAndEmail(cif, email)) {
+      response.status(401).json({ error: "CIF or email is incorrect." });
+      return;
     }
 
+    const customerId = randomUUID();
+    const expiresAt = getSessionTokenExpiry();
+    const sessionToken = createSessionToken(customerId, expiresAt);
+    await storeAuthCustomerSession(customerId, cif, expiresAt);
+
+    response.cookie("sessionToken", sessionToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      expires: expiresAt,
+      path: "/api",
+    });
+    response.setHeader("Cache-Control", "no-store");
+    response.json({
+      authenticated: true,
+      expiresAt: expiresAt.toISOString(),
+    });
+  } catch (error) {
+    console.error("Login failed:", error);
+    response.status(500).json({ error: "Unable to complete login." });
+  }
+});
+
+app.get("/api/health", (_request, response) => {
+  response.json({ message: "Working fine!" });
+});
+
+app.use("/api", authenticateSessionToken);
+
+app.post("/api/chat", async (request, response) => {
+  const body = request.body as { message?: unknown };
+  if (typeof body.message !== "string" || !body.message.trim()) {
+    response.status(400).json({ error: "Message is required." });
+    return;
+  }
+  if (!request.customerCif) {
+    response.status(401).json({ error: "Authentication is required." });
+    return;
+  }
+
+  try {
     const result = await handleChat(
-      req.customerId,
-      message,
-      sessionId
+      request.customerCif,
+      body.message,
+      request.chatSessionId ?? "",
     );
 
-    res.json(result);
-
-  } catch (error: any) {
-    res.status(400).json({
-      error: error.message
-    });
+    response.setHeader("X-Session-Id", result.sessionId);
+    response.json(result);
+  } catch (error) {
+    console.error("Chat request failed:", error);
+    response.status(500).json({ error: "Unable to process chat request." });
   }
 });
 

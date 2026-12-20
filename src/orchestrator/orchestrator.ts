@@ -1,7 +1,7 @@
 
 import { Session } from "../sessionManagement/newSessionstate";
 import { OrchestratorResult } from "./state";
-import { tools, systemPrompt } from "./orchestratorTools";
+import { createOrchestratorTools, systemPrompt } from "./orchestratorTools";
 import { getAgent } from "../llms/modelSelector";
 import { AgentOutput } from "./agentOutputSchema";
 
@@ -25,7 +25,6 @@ export default class Orchestrator {
 
 ---
 CURRENT SESSION STATE (use this as ground truth; update fields in your final structured output):
-- Customer ID: ${session.customerId}
 - Current Intent: ${session.currentIntent ?? "None"}
 - Workflow Status: ${session.workflowStatus}
 - Current Step: ${session.currentStep ?? "None"}
@@ -37,7 +36,7 @@ CURRENT SESSION STATE (use this as ground truth; update fields in your final str
 
         // create the Agent
         const agent = getAgent("medium", {
-            tools,
+            tools: createOrchestratorTools(session.customerId),
             systemPrompt: contextualSystemPrompt
         })
 
