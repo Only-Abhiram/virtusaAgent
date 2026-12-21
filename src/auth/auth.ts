@@ -40,3 +40,12 @@ export async function getActiveCifForCustomer(
 
   return session?.cif ?? null;
 }
+
+export async function revokeAuthCustomerSession(
+  customerId: string,
+): Promise<void> {
+  const database = await getDb();
+  const collection: Collection<AuthCustomerSession> =
+    database.collection("auth_customer_sessions");
+  await collection.deleteOne({ customerId });
+}

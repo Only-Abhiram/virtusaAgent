@@ -2,8 +2,10 @@
 import { Session } from "../sessionManagement/newSessionstate";
 import { OrchestratorResult } from "./state";
 import { createOrchestratorTools, systemPrompt } from "./orchestratorTools";
+import { getDirectLoanAccountResponse } from "../agents/loanAccountExplainerAgent";
 import { getAgent } from "../llms/modelSelector";
 import { AgentOutput } from "./agentOutputSchema";
+import { recordEscalation } from "../sessionManagement/escalationManager";
 
 export default class Orchestrator {
 
@@ -19,6 +21,28 @@ export default class Orchestrator {
             timestamp: new Date()
         });
 
+        const directAccountResponse = getDirectLoanAccountResponse(
+            message,
+            session.customerId,
+        );
+        if (directAccountResponse) {
+            session.messages.push({
+                role: "assistant",
+                content: directAccountResponse.message,
+                timestamp: new Date(),
+            });
+            session.currentIntent = directAccountResponse.intent;
+            session.currentStep = null;
+            session.missingInformation = [];
+            session.workflowStatus = "COMPLETED";
+            session.updatedAt = new Date();
+
+            return {
+                type: "FINAL_RESPONSE",
+                message: directAccountResponse.message,
+                updatedState: session,
+            };
+        }
 
         // 2. Prepare context for the agent along with the System Prompt
         const contextualSystemPrompt = `${systemPrompt}
@@ -93,10 +117,16 @@ CURRENT SESSION STATE (use this as ground truth; update fields in your final str
 
             case "ESCALATE":
                 session.workflowStatus = "ESCALATED";
+                const reason = decision.reason ?? "Escalated by orchestrator";
+                await recordEscalation(session, {
+                    type: "ESCALATE",
+                    message: decision.message,
+                    reason,
+                });
                 return {
                     type: "ESCALATE",
                     message: decision.message,
-                    reason: decision.reason ?? "Escalated by orchestrator", // handles nullable reason from AgentOutputSchema
+                    reason,
                     updatedState: session,
                 };
         }

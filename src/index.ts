@@ -1,9 +1,11 @@
 import express from "express";
 import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import "dotenv/config";
 import handleChat from "./handleChat";
 import {
+  revokeAuthCustomerSession,
   storeAuthCustomerSession,
 } from "./auth/auth";
 import { verifyCifAndEmail } from "./auth/customerIdentity";
@@ -16,8 +18,10 @@ import {
 const PORT = process.env.PORT || 3000;
 
 const app = express();
+const publicDirectory = fileURLToPath(new URL("../public/", import.meta.url));
 
 app.use(express.json());
+app.use(express.static(publicDirectory));
 
 const loginRequestSchema = z.object({
   cif: z.string().trim().min(1).max(64),
@@ -77,6 +81,35 @@ app.get("/api/health", (_request, response) => {
 
 app.use("/api", authenticateSessionToken);
 
+app.get("/api/session", (request, response) => {
+  response.setHeader("Cache-Control", "no-store");
+  response.json({ authenticated: true });
+});
+
+app.post("/api/logout", async (request, response) => {
+  const customerId = request.authCustomerId;
+  response.clearCookie("sessionToken", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/api",
+  });
+  response.setHeader("Cache-Control", "no-store");
+
+  if (!customerId) {
+    response.status(401).json({ error: "Authentication is required." });
+    return;
+  }
+
+  try {
+    await revokeAuthCustomerSession(customerId);
+    response.json({ authenticated: false });
+  } catch (error) {
+    console.error("Logout failed:", error);
+    response.status(500).json({ error: "Unable to complete logout." });
+  }
+});
+
 app.post("/api/chat", async (request, response) => {
   const body = request.body as { message?: unknown };
   if (typeof body.message !== "string" || !body.message.trim()) {
@@ -103,6 +136,12 @@ app.post("/api/chat", async (request, response) => {
   }
 });
 
-app.listen(3000, () => {
-  console.log("Server is running on port 3000");
+app.get("/chat", (_request, response) => {
+  response.sendFile(
+    fileURLToPath(new URL("../public/index.html", import.meta.url)),
+  );
+});
+
+app.listen(PORT, () => {
+  console.log(`Server is running on port ${PORT}`);
 });

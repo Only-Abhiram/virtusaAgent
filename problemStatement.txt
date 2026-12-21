@@ -1,0 +1,44 @@
+Use Case 1: Forward Deployed Engineering — 
+Autonomous Loan Servicing 
+Business Challenge 
+Loan servicing operations span multiple systems, teams, and business processes. Servicing 
+employees often need to manually investigate customer requests by navigating customer 
+profiles, loan accounts, payment history, documents, credit information, servicing policies, and 
+operational procedures. 
+Requests such as: 
+● "Why did my loan payment change?" 
+● "Can I defer my next payment?" 
+● "Can I change my payment date?" 
+● "Am I eligible for a loan modification?" 
+● "What documents do I need to submit?" 
+require employees to piece together information across systems before determining the 
+appropriate action. 
+The challenge is not simply providing an AI chatbot—it is understanding the operational 
+workflow and engineering an AI solution directly into the existing servicing environment. 
+FDE / Jatayu Use Case 
+Deploy a Forward Deployed Engineering team directly into the loan servicing 
+environment to identify, engineer, and operationalize an Agentic AI solution for 
+high-value servicing workflows. 
+The FDE team works alongside loan servicing teams to: 
+1. Observe and understand the workflow 
+Identify where employees spend time navigating systems, researching policies, 
+performing calculations, and coordinating actions. 
+2. Connect to enterprise systems 
+Integrate the agent with relevant customer, loan, document, payment, policy, and 
+workflow systems. 
+3. Rapidly prototype agentic workflows 
+Build agents capable of researching customer context, interpreting policies, determining 
+eligibility, gathering documentation, and recommending or executing next steps. 
+4. Deploy directly into the operational workflow 
+Move the solution from prototype to production while maintaining appropriate human 
+approvals and controls. 
+5. Continuously learn and improve 
+Work with frontline employees to identify new use cases, failure modes, and 
+opportunities for automation. 
+FDE Outcome 
+Transform loan servicing from a system-navigation and information-retrieval process into an 
+AI-assisted, end-to-end workflow, where agents can investigate and execute tasks while 
+humans remain in control of decisions requiring judgment or approval. 
+Primary users: Customers, Loan Servicing Agents, Relationship Managers 
+Industry: Retail / Commercial Banking 
+AI Theme: Agentic AI / Forward Deployed Engineering / Autonomous Operations 

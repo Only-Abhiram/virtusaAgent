@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f7f6f2">
+    <title>Loan Servicing Assistant</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+      href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    >
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <div id="startup" class="startup" role="status" aria-live="polite">
+      <span>Loading your assistant...</span>
+    </div>
+
+    <main id="login-view" class="login-view" hidden>
+      <section class="login-card" aria-labelledby="login-title">
+        <a class="brand" href="/" aria-label="Loan Servicing Assistant home">
+          <span>Bharat <span class="brand-light">Bank</span></span>
+        </a>
+        <div class="login-copy">
+          <p class="eyebrow">CUSTOMER PORTAL</p>
+          <h1 id="login-title">Welcome back</h1>
+          <p>Sign in to get help with your loan account and servicing questions.</p>
+        </div>
+        <form id="login-form" class="login-form">
+          <label for="cif">Customer ID (CIF)</label>
+          <input
+            id="cif"
+            name="cif"
+            type="text"
+            autocomplete="username"
+            placeholder="For example, CIF10002"
+            required
+            maxlength="64"
+          >
+          <label for="email">Email address</label>
+          <input
+            id="email"
+            name="email"
+            type="email"
+            autocomplete="email"
+            placeholder="you@example.com"
+            required
+            maxlength="254"
+          >
+          <p id="login-error" class="form-error" role="alert" hidden></p>
+          <button id="login-submit" class="button button-primary login-submit" type="submit">
+            <span>Continue</span>
+            <span aria-hidden="true">→</span>
+          </button>
+        </form>
+        <p class="demo-note">
+          Prototype access uses fictional sample accounts. Your account information is for demonstration only.
+        </p>
+      </section>
+      <aside class="login-aside" aria-hidden="true">
+        <div class="aside-orbit orbit-one"></div>
+        <div class="aside-orbit orbit-two"></div>
+        <div class="aside-content">
+          <span class="aside-kicker">HERE TO HELP</span>
+          <h2>Clear answers.<br>More confidence.</h2>
+          <p>Ask about payments, repayment policies, and the next steps for your loan.</p>
+          <div class="aside-example">
+            <span class="example-spark">✳</span>
+            <span>“Show me a brief overview of all my loans.”</span>
+          </div>
+        </div>
+        <span class="aside-foot">A simpler way to understand your loan.</span>
+      </aside>
+    </main>
+
+    <main id="chat-view" class="chat-view" hidden>
+      <header class="topbar">
+        <a class="brand" href="/chat" aria-label="Loan Servicing Assistant">
+          <span>Bharat <span class="brand-light">Bank</span></span>
+        </a>
+        <div class="topbar-actions">
+          <button id="new-conversation" class="button button-quiet new-conversation" type="button">
+            <span aria-hidden="true">+</span>
+            <span>New chat</span>
+          </button>
+          <button id="logout-button" class="button button-quiet" type="button">
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M8 3H4.75A1.75 1.75 0 0 0 3 4.75v10.5C3 16.22 3.78 17 4.75 17H8m4-3 4-4-4-4m4 4H7" />
+            </svg>
+            <span>Log out</span>
+          </button>
+        </div>
+      </header>
+
+      <section class="conversation" aria-label="Conversation">
+        <div id="welcome" class="welcome">
+          <p class="eyebrow">LOAN SERVICING ASSISTANT</p>
+          <h1>How can I help<br>with your loan?</h1>
+          <p class="welcome-description">Ask a question to get started. I can help explain your payment history and servicing policies.</p>
+          <div class="suggestions" aria-label="Suggested questions">
+            <button class="suggestion" type="button" data-prompt="Show me a brief overview of all my loans.">
+              <span class="suggestion-icon" aria-hidden="true">↗</span>
+              <span>Show me a brief overview of all my loans.</span>
+            </button>
+            <button class="suggestion" type="button" data-prompt="What types of loans does Bharat Bank offer?">
+              <span class="suggestion-icon" aria-hidden="true">◷</span>
+              <span>What types of loans does Bharat Bank offer?</span>
+            </button>
+            <button class="suggestion" type="button" data-prompt="When is my next EMI and how much is it?">
+              <span class="suggestion-icon" aria-hidden="true">▤</span>
+              <span>When is my next EMI and how much is it?</span>
+            </button>
+          </div>
+        </div>
+        <div id="messages" class="messages" aria-live="polite" aria-relevant="additions text"></div>
+      </section>
+
+      <section class="composer-area" aria-label="Ask a question">
+        <form id="chat-form" class="composer">
+          <label class="sr-only" for="message-input">Your message</label>
+          <textarea
+            id="message-input"
+            name="message"
+            rows="1"
+            maxlength="4000"
+            placeholder="Ask a question about your loan..."
+            required
+          ></textarea>
+          <div class="composer-footer">
+            <span class="composer-hint">Enter to send · Shift + Enter for a new line</span>
+            <button id="send-button" class="send-button" type="submit" aria-label="Send message" disabled>
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M10 15.5V4.5m0 0L5.5 9m4.5-4.5L14.5 9" />
+              </svg>
+            </button>
+          </div>
+        </form>
+        <p class="disclaimer">Bharat Bank is a prototype using fictional sample data. It can explain policies and account history, but cannot make account changes or determine final eligibility.</p>
+      </section>
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  </body>
+</html>
