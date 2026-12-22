@@ -50,22 +50,27 @@ The sample data is fictional and frozen as of **2026-12-16**. Login verifies a C
 
 ### Prerequisites
 
+- Git.
 - Node.js 22.13 or newer and npm. Account tools use Node's built-in `node:sqlite`.
-- A MongoDB instance reachable from the application.
+- A MongoDB instance reachable from the application. Start it separately or use a MongoDB Atlas connection; this project does not start MongoDB for you.
 - An Azure OpenAI-compatible endpoint and API key with the configured `gpt-4.1-mini` deployment and strict tool/function-calling support.
 
-### Configure environment
+### Clone and install
 
-Install dependencies and copy the sample environment file:
+Run these commands in PowerShell:
 
 ```powershell
-npm ci
+git clone https://github.com/Only-Abhiram/virtusaAgent.git
+cd virtusaAgent
+npm install
 Copy-Item .env.example .env
 ```
 
-On macOS/Linux, use `cp .env.example .env`.
+On macOS/Linux, use the same `git clone`, `cd`, and `npm install` commands, then run `cp .env.example .env`.
 
-Set the values in `.env`:
+### Configure `.env`
+
+Edit `.env` and set the following values:
 
 | Variable | Purpose |
 |---|---|
@@ -78,26 +83,36 @@ Set the values in `.env`:
 | `SESSION_TOKEN_SECRET` | Random secret of at least 32 bytes for signing session tokens. |
 | `PORT` | Optional HTTP port; defaults to `3000`. |
 
-Generate a local session-token secret in PowerShell and copy its output into `.env`:
+Generate a local session-token secret in PowerShell and copy its output into `SESSION_TOKEN_SECRET`:
 
 ```powershell
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
-Do not commit `.env` or share its secrets. Use a CIF/email pair that matches a record in the fictional `customers` table; credentials are not reproduced in this README.
+The generated value is 64 hexadecimal characters (32 random bytes). Do not commit `.env` or share its secrets. For demo login, use a CIF/email pair that matches a record in the fictional `customers` table; credentials are not reproduced in this README.
 
-### Run locally
+### Build, test, and start
+
+Run the regression tests and build the TypeScript backend:
+
+```powershell
+npm test
+npm run build
+```
+
+Start the development server:
 
 ```powershell
 npm run dev
 ```
 
-Open `http://localhost:3000`. The backend serves the frontend from the same origin. To run the compiled server instead:
+Or start the compiled server after building:
 
 ```powershell
-npm run build
 npm start
 ```
+
+Open `http://localhost:3000` (or the port configured in `PORT`). The frontend is served by the backend from the same origin. Keep the server running while using the UI.
 
 Useful endpoints:
 
@@ -107,14 +122,16 @@ Useful endpoints:
 - `POST /api/chat` — sends a chat message; subsequent turns use the returned session ID in `X-Session-Id`.
 - `POST /api/logout` — revokes the demo session and clears the cookie.
 
-### Verify changes
+### Troubleshooting
 
-```powershell
-npm test
-npm run build
-```
+- **Missing `MONGODB_URI` or connection errors:** check `.env`, confirm MongoDB is running/reachable, and verify the URI and database access.
+- **Missing Azure settings or model errors:** check `AZURE_ENDPOINT`, `AZURE_API_KEY`, and that the endpoint exposes the configured model with strict tool/function-calling support.
+- **Demo login disabled:** use `NODE_ENV=development` and `DEMO_AUTH_ENABLED=true`; demo login is deliberately disabled in production.
+- **Invalid demo credentials:** the CIF and email must match the same customer in the included sample SQLite database.
+- **Session-secret error:** set `SESSION_TOKEN_SECRET` to at least 32 bytes.
+- **Node SQLite warning:** `node:sqlite` may emit an experimental-feature warning depending on the Node release; this warning alone does not mean the server failed to start.
 
-The tests use the local sample database and do not require MongoDB or model credentials. A live browser/model-backed smoke test requires the environment dependencies above.
+`npm test` uses the local sample database and does not require MongoDB or model credentials. Running the web app requires MongoDB; model-backed questions also require the Azure settings.
 
 ## Security and prototype limitations
 
