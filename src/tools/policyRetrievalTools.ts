@@ -2,6 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { tool } from "@langchain/core/tools";
 import { z } from "zod";
+import { withLoggedOperation } from "../logging";
 
 export type PolicyRule = {
   id: string;
@@ -18,6 +19,7 @@ const stopWords = new Set([
   "to", "what", "when", "with", "you",
 ]);
 
+/** Parse ID-headed policy sections from one Markdown document. */
 function parsePolicyDocument(source: string, markdown: string): PolicyRule[] {
   const lines = markdown.split(/\r?\n/);
   const headings = lines.flatMap((line, index) => {
@@ -38,6 +40,7 @@ function parsePolicyDocument(source: string, markdown: string): PolicyRule[] {
   }));
 }
 
+/** Load and validate policy rules from the local policy corpus. */
 async function loadPolicyRules(): Promise<PolicyRule[]> {
   const files = (await readdir(policyDirectory, { withFileTypes: true }))
     .filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
@@ -65,11 +68,13 @@ async function loadPolicyRules(): Promise<PolicyRule[]> {
   return rules;
 }
 
+/** Tokenize a policy query and remove common low-value search terms. */
 function queryTokens(query: string): string[] {
   return (query.toLowerCase().match(/[a-z0-9]+(?:-[a-z0-9]+)*/g) ?? [])
     .filter((token) => token.length > 1 && !stopWords.has(token));
 }
 
+/** Rank a policy rule by exact ID and topical token matches. */
 function scoreRule(rule: PolicyRule, tokens: string[], query: string): number {
   const title = rule.title.toLowerCase();
   const id = rule.id.toLowerCase();
@@ -90,6 +95,7 @@ function scoreRule(rule: PolicyRule, tokens: string[], query: string): number {
   return score;
 }
 
+/** Search policy rules and return the highest scoring matches. */
 export async function searchPolicyRules(query: string, limit = 5) {
   const tokens = queryTokens(query);
   if (tokens.length === 0) {
@@ -107,6 +113,7 @@ export async function searchPolicyRules(query: string, limit = 5) {
   return { status: results.length > 0 ? "ok" : "no_match", results };
 }
 
+/** Retrieve one policy rule by its identifier. */
 export async function getPolicyRule(ruleId: string) {
   const rules = await loadPolicyRules();
   const rule = rules.find(
@@ -119,7 +126,11 @@ export async function getPolicyRule(ruleId: string) {
 }
 
 export const searchPolicyRulesTool = tool(
-  async ({ query }) => JSON.stringify(await searchPolicyRules(query)),
+  // Log policy tool status without recording search text or matched policy text.
+  async ({ query }) =>
+    withLoggedOperation("tool.execution", "search_policy_rules", async () =>
+      JSON.stringify(await searchPolicyRules(query)),
+    ),
   {
     name: "search_policy_rules",
     description:
@@ -131,7 +142,11 @@ export const searchPolicyRulesTool = tool(
 );
 
 export const getPolicyRuleTool = tool(
-  async ({ ruleId }) => JSON.stringify(await getPolicyRule(ruleId)),
+  // Log policy tool status without recording identifiers or policy text.
+  async ({ ruleId }) =>
+    withLoggedOperation("tool.execution", "get_policy_rule", async () =>
+      JSON.stringify(await getPolicyRule(ruleId)),
+    ),
   {
     name: "get_policy_rule",
     description:

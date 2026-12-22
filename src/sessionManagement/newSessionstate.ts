@@ -3,6 +3,7 @@ import * as z from "zod";
 export const MessageSchema = z.object({
   role: z.enum(["user", "assistant", "system", "tool"]),
   content: z.string(),
+  // Provide a creation timestamp when one is not supplied.
   timestamp: z.date().default(() => new Date()),
 });
 

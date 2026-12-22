@@ -12,6 +12,7 @@ import {
   rateForProduct,
   SAMPLE_AS_OF_DATE,
 } from "./loanCalculations";
+import { logEvent, safeErrorType, withLoggedOperation } from "../logging";
 
 const databasePath = join(process.cwd(), "bank_data", "data", "loan_bank.db");
 
@@ -74,15 +75,45 @@ const loanColumns = `lan, product, status, interest_rate, sanctioned_amount,
   emis_paid, emis_remaining, next_emi_date, next_emi_amount, deferment_used,
   lock_in_months, mandate_mode, mandate_status`;
 
+/** Run a synchronous account query against a read-only SQLite connection. */
 function withReadOnlyDatabase<T>(operation: (database: DatabaseSync) => T): T {
-  const database = new DatabaseSync(databasePath, { readOnly: true });
+  const startedAt = Date.now();
+  let database: DatabaseSync | undefined;
+  let operationFailed = false;
   try {
-    return operation(database);
+    database = new DatabaseSync(databasePath, { readOnly: true });
+    const result = operation(database);
+    logEvent("info", "persistence.account_database", {
+      operation: "read",
+      outcome: "success",
+      durationMs: Date.now() - startedAt,
+    });
+    return result;
+  } catch (error) {
+    operationFailed = true;
+    logEvent("error", "persistence.account_database", {
+      operation: "read",
+      outcome: "failure",
+      durationMs: Date.now() - startedAt,
+      errorType: safeErrorType(error),
+    });
+    throw error;
   } finally {
-    database.close();
+    try {
+      database?.close();
+    } catch (error) {
+      logEvent("error", "persistence.account_database", {
+        operation: "close_read_only_connection",
+        outcome: "failure",
+        durationMs: Date.now() - startedAt,
+        errorType: safeErrorType(error),
+      });
+      if (!operationFailed) throw error;
+    }
   }
 }
 
+/** Load every loan record belonging to the authenticated customer. */
 function getOwnedLoans(database: DatabaseSync, cif: string): LoanRecord[] {
   return database
     .prepare(
@@ -94,6 +125,7 @@ function getOwnedLoans(database: DatabaseSync, cif: string): LoanRecord[] {
     .all(cif) as LoanRecord[];
 }
 
+/** Normalize an optional loan selector while rejecting a CIF as a loan ID. */
 function normalizeLoanId(cif: string, loanId?: string): string | undefined {
   const normalized = loanId?.trim();
   return normalized && normalized.toUpperCase() !== cif.toUpperCase()
@@ -101,6 +133,7 @@ function normalizeLoanId(cif: string, loanId?: string): string | undefined {
     : undefined;
 }
 
+/** Resolve the selected loan or return a safe selection status. */
 function selectLoan(
   database: DatabaseSync,
   cif: string,
@@ -129,6 +162,7 @@ function selectLoan(
   return { status: "ok", loan: loans[0] };
 }
 
+/** Read the customer attributes needed for indicative eligibility checks. */
 function getCustomerProfile(
   database: DatabaseSync,
   cif: string,
@@ -143,6 +177,7 @@ function getCustomerProfile(
     .get(cif) as CustomerProfile | undefined;
 }
 
+/** Return a high-level summary of all loans owned by the customer. */
 export function getMyLoans(cif: string) {
   return withReadOnlyDatabase((database) => {
     const loans = getOwnedLoans(database, cif);
@@ -167,6 +202,7 @@ export function getMyLoans(cif: string) {
   });
 }
 
+/** Return detailed servicing information for a selected owned loan. */
 export function getMyLoanDetails(cif: string, loanId?: string) {
   return withReadOnlyDatabase((database) => {
     const selection = selectLoan(database, cif, loanId);
@@ -199,6 +235,7 @@ export function getMyLoanDetails(cif: string, loanId?: string) {
   });
 }
 
+/** Return the next scheduled EMI for the selected loan. */
 export function getNextEmi(cif: string, loanId?: string) {
   return withReadOnlyDatabase((database) => {
     const selection = selectLoan(database, cif, loanId);
@@ -218,6 +255,7 @@ export function getNextEmi(cif: string, loanId?: string) {
   });
 }
 
+/** Summarize outstanding due amounts and missed installments. */
 export function getDueSummary(cif: string, loanId?: string) {
   return withReadOnlyDatabase((database) => {
     const selection = selectLoan(database, cif, loanId);
@@ -246,6 +284,7 @@ export function getDueSummary(cif: string, loanId?: string) {
   });
 }
 
+/** Return recent paid, bounced, or deferred EMI transactions. */
 export function getTransactions(cif: string, loanId?: string, limit = 6) {
   return withReadOnlyDatabase((database) => {
     const selection = selectLoan(database, cif, loanId);
@@ -263,6 +302,7 @@ export function getTransactions(cif: string, loanId?: string, limit = 6) {
   });
 }
 
+/** Return account charges, optionally limited to pending items. */
 export function getCharges(cif: string, loanId?: string, pendingOnly = false) {
   return withReadOnlyDatabase((database) => {
     const selection = selectLoan(database, cif, loanId);
@@ -281,6 +321,7 @@ export function getCharges(cif: string, loanId?: string, pendingOnly = false) {
   });
 }
 
+/** Return recent ledger events for the selected loan. */
 export function getLedger(cif: string, loanId?: string, limit = 30) {
   return withReadOnlyDatabase((database) => {
     const selection = selectLoan(database, cif, loanId);
@@ -298,6 +339,7 @@ export function getLedger(cif: string, loanId?: string, limit = 30) {
   });
 }
 
+/** Return the payment mandate mode and status for the selected loan. */
 export function getMandate(cif: string, loanId?: string) {
   return withReadOnlyDatabase((database) => {
     const selection = selectLoan(database, cif, loanId);
@@ -312,6 +354,7 @@ export function getMandate(cif: string, loanId?: string) {
   });
 }
 
+/** List service tickets, optionally scoped to an owned loan. */
 export function getTickets(cif: string, loanId?: string) {
   return withReadOnlyDatabase((database) => {
     const scopedLoanId = normalizeLoanId(cif, loanId);
@@ -332,6 +375,7 @@ export function getTickets(cif: string, loanId?: string) {
   });
 }
 
+/** Evaluate indicative EMI deferment request criteria for a loan. */
 export function checkDefermentEligibility(cif: string, loanId?: string) {
   return withReadOnlyDatabase((database) => {
     const selection = selectLoan(database, cif, loanId);
@@ -374,6 +418,7 @@ export function checkDefermentEligibility(cif: string, loanId?: string) {
   });
 }
 
+/** Evaluate indicative eligibility to request a payment-date change. */
 export function checkPaymentDateChangeEligibility(cif: string, loanId?: string) {
   return withReadOnlyDatabase((database) => {
     const selection = selectLoan(database, cif, loanId);
@@ -410,6 +455,7 @@ export function checkPaymentDateChangeEligibility(cif: string, loanId?: string) 
   });
 }
 
+/** Evaluate whether the loan may request a restructuring review. */
 export function checkRestructuringEligibility(cif: string, loanId?: string) {
   return withReadOnlyDatabase((database) => {
     const selection = selectLoan(database, cif, loanId);
@@ -453,6 +499,7 @@ export function checkRestructuringEligibility(cif: string, loanId?: string) {
   });
 }
 
+/** Evaluate indicative eligibility to request a charge waiver. */
 export function checkWaiverEligibility(cif: string, loanId?: string) {
   return withReadOnlyDatabase((database) => {
     const selection = selectLoan(database, cif, loanId);
@@ -512,6 +559,7 @@ export function checkWaiverEligibility(cif: string, loanId?: string) {
   });
 }
 
+/** Calculate an indicative foreclosure quote for the selected loan. */
 export function getForeclosureQuote(cif: string, loanId?: string) {
   return withReadOnlyDatabase((database) => {
     const selection = selectLoan(database, cif, loanId);
@@ -549,6 +597,7 @@ export function getForeclosureQuote(cif: string, loanId?: string) {
   });
 }
 
+/** Estimate fees and repayment impact for a part-prepayment. */
 export function simulatePartPrepayment(
   cif: string,
   loanId: string | undefined,
@@ -583,6 +632,7 @@ export function simulatePartPrepayment(
   });
 }
 
+/** Estimate EMI and interest for a new loan using the customer profile. */
 export function quoteEmi(
   cif: string,
   product: LoanProduct,
@@ -609,6 +659,7 @@ export function quoteEmi(
   });
 }
 
+/** Evaluate indicative affordability for a new loan application. */
 export function checkNewLoanEligibility(
   cif: string,
   input: {
@@ -661,38 +712,51 @@ export function checkNewLoanEligibility(
   });
 }
 
+/** Create account-service tools scoped to the authenticated customer. */
 export function createAccountServicingTools(authenticatedCif: string) {
   if (!authenticatedCif.trim()) {
     throw new Error("An authenticated customer identity is required.");
   }
 
   const loanSelector = z.object({
-    loanAccountNumber: z.string().min(2).optional().describe(
-      "The customer's exact loan account number (LAN). LAN, loan account number, and loan ID mean the same thing. Use a number the user supplied unchanged; omit to select automatically or list all loans.",
+    loanAccountNumber: z.string().min(2).nullable().describe(
+      "The customer's exact loan account number (LAN). LAN, loan account number, and loan ID mean the same thing. Use a number the user supplied unchanged, or null to select automatically or list all loans.",
     ),
   });
   const product = z.enum(["PERSONAL", "HOME", "AUTO", "EDUCATION"]);
 
   return [
-    tool(async () => JSON.stringify(getMyLoans(authenticatedCif)), {
+    tool(
+      // Track the list operation without logging customer or loan data.
+      () => withLoggedOperation("tool.execution", "list_loans", () =>
+        JSON.stringify(getMyLoans(authenticatedCif)),
+      ),
+      {
       name: "list_loans",
       description:
         "List ALL loans belonging to the authenticated customer, with product, balance, EMI paid/remaining, next payment date/amount, and due total. Use for requests such as 'all my loans', 'all loan types', or 'next payments for all my loans'; do not ask which fields they want. The CIF is already bound.",
       schema: z.object({}),
-    }),
+      },
+    ),
     tool(
-      async ({ loanAccountNumber }) =>
-        JSON.stringify(getMyLoanDetails(authenticatedCif, loanAccountNumber)),
+      // Track the details lookup without logging its selector or result.
+      ({ loanAccountNumber }) =>
+        withLoggedOperation("tool.execution", "get_loan_details", () =>
+          JSON.stringify(getMyLoanDetails(authenticatedCif, loanAccountNumber ?? undefined)),
+        ),
       {
         name: "get_loan_details",
         description:
-          "Get balance, EMI counts, rate, disbursed amount, and status. The loanAccountNumber argument is the loan account number/LAN itself; do not request a second ID. Selects a single owned loan automatically if omitted.",
+          "Get balance, EMI counts, rate, disbursed amount, and status. The loanAccountNumber argument is the loan account number/LAN itself; do not request a second ID. Pass null to select a single owned loan automatically.",
         schema: loanSelector,
       },
     ),
     tool(
-      async ({ loanAccountNumber }) =>
-        JSON.stringify(getNextEmi(authenticatedCif, loanAccountNumber)),
+      // Track the EMI lookup without logging its selector or result.
+      ({ loanAccountNumber }) =>
+        withLoggedOperation("tool.execution", "get_next_emi", () =>
+          JSON.stringify(getNextEmi(authenticatedCif, loanAccountNumber ?? undefined)),
+        ),
       {
         name: "get_next_emi",
         description:
@@ -701,8 +765,11 @@ export function createAccountServicingTools(authenticatedCif: string) {
       },
     ),
     tool(
-      async ({ loanAccountNumber }) =>
-        JSON.stringify(getDueSummary(authenticatedCif, loanAccountNumber)),
+      // Track the due summary without logging account details.
+      ({ loanAccountNumber }) =>
+        withLoggedOperation("tool.execution", "get_due_summary", () =>
+          JSON.stringify(getDueSummary(authenticatedCif, loanAccountNumber ?? undefined)),
+        ),
       {
         name: "get_due_summary",
         description:
@@ -711,43 +778,61 @@ export function createAccountServicingTools(authenticatedCif: string) {
       },
     ),
     tool(
-      async ({ loanAccountNumber, limit }) =>
-        JSON.stringify(getTransactions(authenticatedCif, loanAccountNumber, limit)),
+      // Track transaction retrieval without logging account data.
+      ({ loanAccountNumber, limit }) =>
+        withLoggedOperation("tool.execution", "get_transactions", () =>
+          JSON.stringify(
+            getTransactions(authenticatedCif, loanAccountNumber ?? undefined, limit ?? 6),
+          ),
+        ),
       {
         name: "get_transactions",
         description: "Get recent paid, bounced, or deferred EMI events.",
         schema: loanSelector.extend({
-          limit: z.number().int().min(1).max(30).optional().default(6),
+          limit: z.number().int().min(1).max(30).nullable(),
         }),
       },
     ),
     tool(
-      async ({ loanAccountNumber, pendingOnly }) =>
-        JSON.stringify(getCharges(authenticatedCif, loanAccountNumber, pendingOnly)),
+      // Track charge retrieval without logging account data.
+      ({ loanAccountNumber, pendingOnly }) =>
+        withLoggedOperation("tool.execution", "get_charges", () =>
+          JSON.stringify(
+            getCharges(authenticatedCif, loanAccountNumber ?? undefined, pendingOnly ?? false),
+          ),
+        ),
       {
         name: "get_charges",
         description:
           "Get charge amounts, dates, status, reason codes, and policy references.",
         schema: loanSelector.extend({
-          pendingOnly: z.boolean().optional().default(false),
+          pendingOnly: z.boolean().nullable(),
         }),
       },
     ),
     tool(
-      async ({ loanAccountNumber, limit }) =>
-        JSON.stringify(getLedger(authenticatedCif, loanAccountNumber, limit)),
+      // Track ledger retrieval without logging account data.
+      ({ loanAccountNumber, limit }) =>
+        withLoggedOperation("tool.execution", "get_ledger", () =>
+          JSON.stringify(
+            getLedger(authenticatedCif, loanAccountNumber ?? undefined, limit ?? 30),
+          ),
+        ),
       {
         name: "get_ledger",
         description:
           "Get recent account events with amounts, reason codes, and policy references.",
         schema: loanSelector.extend({
-          limit: z.number().int().min(1).max(30).optional().default(30),
+          limit: z.number().int().min(1).max(30).nullable(),
         }),
       },
     ),
     tool(
-      async ({ loanAccountNumber }) =>
-        JSON.stringify(getMandate(authenticatedCif, loanAccountNumber)),
+      // Track mandate retrieval without logging account data.
+      ({ loanAccountNumber }) =>
+        withLoggedOperation("tool.execution", "get_mandate", () =>
+          JSON.stringify(getMandate(authenticatedCif, loanAccountNumber ?? undefined)),
+        ),
       {
         name: "get_mandate",
         description: "Check payment mandate mode and active/expired status.",
@@ -755,8 +840,11 @@ export function createAccountServicingTools(authenticatedCif: string) {
       },
     ),
     tool(
-      async ({ loanAccountNumber }) =>
-        JSON.stringify(getTickets(authenticatedCif, loanAccountNumber)),
+      // Track ticket retrieval without logging account data.
+      ({ loanAccountNumber }) =>
+        withLoggedOperation("tool.execution", "get_tickets", () =>
+          JSON.stringify(getTickets(authenticatedCif, loanAccountNumber ?? undefined)),
+        ),
       {
         name: "get_tickets",
         description: "List service request IDs, types, dates, and statuses for the customer.",
@@ -764,8 +852,13 @@ export function createAccountServicingTools(authenticatedCif: string) {
       },
     ),
     tool(
-      async ({ loanAccountNumber }) =>
-        JSON.stringify(checkDefermentEligibility(authenticatedCif, loanAccountNumber)),
+      // Track deferment evaluation without logging customer inputs.
+      ({ loanAccountNumber }) =>
+        withLoggedOperation("tool.execution", "check_deferment_eligibility", () =>
+          JSON.stringify(
+            checkDefermentEligibility(authenticatedCif, loanAccountNumber ?? undefined),
+          ),
+        ),
       {
         name: "check_deferment_eligibility",
         description:
@@ -774,8 +867,13 @@ export function createAccountServicingTools(authenticatedCif: string) {
       },
     ),
     tool(
-      async ({ loanAccountNumber }) =>
-        JSON.stringify(checkPaymentDateChangeEligibility(authenticatedCif, loanAccountNumber)),
+      // Track payment-date evaluation without logging customer inputs.
+      ({ loanAccountNumber }) =>
+        withLoggedOperation("tool.execution", "check_emi_date_change_eligibility", () =>
+          JSON.stringify(
+            checkPaymentDateChangeEligibility(authenticatedCif, loanAccountNumber ?? undefined),
+          ),
+        ),
       {
         name: "check_emi_date_change_eligibility",
         description:
@@ -784,8 +882,13 @@ export function createAccountServicingTools(authenticatedCif: string) {
       },
     ),
     tool(
-      async ({ loanAccountNumber }) =>
-        JSON.stringify(checkRestructuringEligibility(authenticatedCif, loanAccountNumber)),
+      // Track restructuring evaluation without logging customer inputs.
+      ({ loanAccountNumber }) =>
+        withLoggedOperation("tool.execution", "check_restructuring_eligibility", () =>
+          JSON.stringify(
+            checkRestructuringEligibility(authenticatedCif, loanAccountNumber ?? undefined),
+          ),
+        ),
       {
         name: "check_restructuring_eligibility",
         description:
@@ -794,8 +897,11 @@ export function createAccountServicingTools(authenticatedCif: string) {
       },
     ),
     tool(
-      async ({ loanAccountNumber }) =>
-        JSON.stringify(checkWaiverEligibility(authenticatedCif, loanAccountNumber)),
+      // Track waiver evaluation without logging customer inputs.
+      ({ loanAccountNumber }) =>
+        withLoggedOperation("tool.execution", "check_waiver_eligibility", () =>
+          JSON.stringify(checkWaiverEligibility(authenticatedCif, loanAccountNumber ?? undefined)),
+        ),
       {
         name: "check_waiver_eligibility",
         description:
@@ -804,8 +910,11 @@ export function createAccountServicingTools(authenticatedCif: string) {
       },
     ),
     tool(
-      async ({ loanAccountNumber }) =>
-        JSON.stringify(getForeclosureQuote(authenticatedCif, loanAccountNumber)),
+      // Track quote generation without logging account data.
+      ({ loanAccountNumber }) =>
+        withLoggedOperation("tool.execution", "get_foreclosure_quote", () =>
+          JSON.stringify(getForeclosureQuote(authenticatedCif, loanAccountNumber ?? undefined)),
+        ),
       {
         name: "get_foreclosure_quote",
         description: "Estimate loan closure amount from sample account data and formulas.",
@@ -813,23 +922,34 @@ export function createAccountServicingTools(authenticatedCif: string) {
       },
     ),
     tool(
-      async ({ loanAccountNumber, amount, option }) =>
-        JSON.stringify(
-          simulatePartPrepayment(authenticatedCif, loanAccountNumber, amount, option),
+      // Track prepayment simulation without logging amounts or selectors.
+      ({ loanAccountNumber, amount, option }) =>
+        withLoggedOperation("tool.execution", "simulate_part_prepayment", () =>
+          JSON.stringify(
+            simulatePartPrepayment(
+              authenticatedCif,
+              loanAccountNumber ?? undefined,
+              amount,
+              option ?? "REDUCE_TENURE",
+            ),
+          ),
         ),
       {
         name: "simulate_part_prepayment",
         description: "Simulate part-prepayment charges and EMI/tenure impact; does not initiate a payment.",
         schema: loanSelector.extend({
           amount: z.number().positive(),
-          option: z.enum(["REDUCE_TENURE", "REDUCE_EMI"]).optional().default("REDUCE_TENURE"),
+          option: z.enum(["REDUCE_TENURE", "REDUCE_EMI"]).nullable(),
         }),
       },
     ),
     tool(
-      async ({ product: selectedProduct, amount, tenureMonths }) =>
-        JSON.stringify(
-          quoteEmi(authenticatedCif, selectedProduct, amount, tenureMonths),
+      // Track EMI estimates without logging financial inputs or outputs.
+      ({ product: selectedProduct, amount, tenureMonths }) =>
+        withLoggedOperation("tool.execution", "emi_quote", () =>
+          JSON.stringify(
+            quoteEmi(authenticatedCif, selectedProduct, amount, tenureMonths),
+          ),
         ),
       {
         name: "emi_quote",
@@ -842,16 +962,19 @@ export function createAccountServicingTools(authenticatedCif: string) {
       },
     ),
     tool(
-      async ({ product: selectedProduct, tenureMonths, requestedAmount, propertyValue, vehiclePrice, vehicleNew }) =>
-        JSON.stringify(
-          checkNewLoanEligibility(authenticatedCif, {
-            product: selectedProduct,
-            tenureMonths,
-            requestedAmount,
-            propertyValue,
-            vehiclePrice,
-            vehicleNew,
-          }),
+      // Track eligibility checks without logging customer or financial data.
+      ({ product: selectedProduct, tenureMonths, requestedAmount, propertyValue, vehiclePrice, vehicleNew }) =>
+        withLoggedOperation("tool.execution", "check_new_loan_eligibility", () =>
+          JSON.stringify(
+            checkNewLoanEligibility(authenticatedCif, {
+              product: selectedProduct,
+              tenureMonths,
+              requestedAmount: requestedAmount ?? undefined,
+              propertyValue: propertyValue ?? undefined,
+              vehiclePrice: vehiclePrice ?? undefined,
+              vehicleNew: vehicleNew ?? true,
+            }),
+          ),
         ),
       {
         name: "check_new_loan_eligibility",
@@ -860,10 +983,10 @@ export function createAccountServicingTools(authenticatedCif: string) {
         schema: z.object({
           product,
           tenureMonths: z.number().int().positive(),
-          requestedAmount: z.number().positive().optional(),
-          propertyValue: z.number().positive().optional(),
-          vehiclePrice: z.number().positive().optional(),
-          vehicleNew: z.boolean().optional().default(true),
+          requestedAmount: z.number().positive().nullable(),
+          propertyValue: z.number().positive().nullable(),
+          vehiclePrice: z.number().positive().nullable(),
+          vehicleNew: z.boolean().nullable(),
         }),
       },
     ),

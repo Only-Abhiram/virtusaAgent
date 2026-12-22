@@ -24,6 +24,7 @@ body {
   margin: 0;
   color: var(--ink);
   background: var(--paper);
+  font-size: 17px;
 }
 
 button,
@@ -47,7 +48,7 @@ button {
   justify-content: center;
   gap: 12px;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .brand {
@@ -55,7 +56,7 @@ button {
   align-items: center;
   color: var(--ink);
   font-family: "EB Garamond", Georgia, serif;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 800;
   letter-spacing: -0.5px;
   text-decoration: none;
@@ -89,7 +90,7 @@ button {
 .aside-kicker {
   margin: 0;
   color: var(--green);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 1.45px;
 }
@@ -97,7 +98,7 @@ button {
 .login-copy h1 {
   margin: 12px 0 9px;
   font-family: "EB Garamond", Georgia, serif;
-  font-size: clamp(29px, 3vw, 36px);
+  font-size: clamp(31px, 3vw, 38px);
   letter-spacing: -1.6px;
 }
 
@@ -105,7 +106,7 @@ button {
   max-width: 350px;
   margin: 0;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1.7;
 }
 
@@ -118,7 +119,7 @@ button {
 .login-form label {
   margin: 0 0 8px;
   color: #444c47;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -132,7 +133,7 @@ button {
   outline: none;
   color: var(--ink);
   background: #fff;
-  font-size: 13px;
+  font-size: 15px;
   transition: border-color 150ms, box-shadow 150ms;
 }
 
@@ -166,7 +167,7 @@ button {
   border-radius: 8px;
   color: white;
   background: var(--green);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
 }
 
@@ -187,7 +188,7 @@ button {
 .form-error {
   margin: -4px 0 15px;
   color: #a64135;
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.5;
 }
 
@@ -195,7 +196,7 @@ button {
   margin: auto 0 0;
   padding-top: 35px;
   color: #8a918b;
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.6;
 }
 
@@ -247,7 +248,7 @@ button {
 .aside-content h2 {
   margin: 20px 0 15px;
   font-family: "EB Garamond", Georgia, serif;
-  font-size: clamp(38px, 5vw, 56px);
+  font-size: clamp(40px, 5vw, 58px);
   font-weight: 600;
   letter-spacing: -2.7px;
   line-height: 1.1;
@@ -257,7 +258,7 @@ button {
   max-width: 330px;
   margin: 0;
   color: #cad2c9;
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1.8;
 }
 
@@ -271,7 +272,7 @@ button {
   border-radius: 10px;
   color: #f0f2e9;
   background: #ffffff0c;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .example-spark {
@@ -284,7 +285,7 @@ button {
   bottom: 32px;
   left: 48px;
   color: #c2cbbd9e;
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.2px;
 }
 
@@ -308,7 +309,7 @@ button {
 }
 
 .topbar .brand {
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .topbar-actions {
@@ -324,7 +325,7 @@ button {
   border-radius: 7px;
   color: #616a64;
   background: transparent;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -362,14 +363,14 @@ button {
 
 .welcome .eyebrow {
   color: #87918a;
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 1.4px;
 }
 
 .welcome h1 {
   margin: 12px 0;
   font-family: "EB Garamond", Georgia, serif;
-  font-size: clamp(34px, 5vw, 48px);
+  font-size: clamp(36px, 5vw, 50px);
   font-weight: 600;
   letter-spacing: -2.5px;
   line-height: 1.13;
@@ -379,7 +380,7 @@ button {
   max-width: 400px;
   margin: 0;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1.7;
 }
 
@@ -402,7 +403,7 @@ button {
   background: #fff;
   color: #505a53;
   cursor: pointer;
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.4;
   text-align: left;
   transition: border 150ms, background 150ms, transform 150ms;
@@ -423,7 +424,7 @@ button {
   border-radius: 7px;
   color: var(--green);
   background: var(--green-pale);
-  font-size: 15px;
+  font-size: 16px;
 }
 
 .messages {
@@ -457,7 +458,7 @@ button {
   display: block;
   margin: 1px 0 6px;
   color: #89918b;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -468,7 +469,7 @@ button {
 .message-text {
   margin: 0;
   color: #303833;
-  font-size: 15px;
+  font-size: 17px;
   line-height: 1.65;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -553,7 +554,7 @@ button {
   outline: 0;
   color: var(--ink);
   background: transparent;
-  font-size: 15px;
+  font-size: 17px;
   line-height: 1.55;
 }
 
@@ -570,7 +571,7 @@ button {
 
 .composer-hint {
   color: #9aa19b;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .send-button {
@@ -610,7 +611,7 @@ button {
   width: min(100%, 760px);
   margin: 9px auto 0;
   color: #969d97;
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.5;
   text-align: center;
 }
@@ -627,7 +628,7 @@ button {
   color: #4a544d;
   background: white;
   box-shadow: 0 8px 30px #24372b1c;
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.5;
 }
 
@@ -681,7 +682,7 @@ button {
     min-height: 32px;
     gap: 5px;
     padding: 0 8px;
-    font-size: 12px;
+    font-size: 13px;
   }
 
   .conversation {
@@ -702,7 +703,7 @@ button {
 
   .welcome-description {
     max-width: 330px;
-    font-size: 14px;
+    font-size: 16px;
   }
 
   .suggestions {
@@ -726,11 +727,11 @@ button {
   }
 
   .composer-hint {
-    font-size: 8px;
+    font-size: 10px;
   }
 
   .suggestion {
-    font-size: 14px;
+    font-size: 15px;
   }
 
   .message-body {

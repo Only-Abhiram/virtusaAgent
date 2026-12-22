@@ -3,18 +3,19 @@ import { Collection } from "mongodb";
 import { getDb } from "../db/db";
 import { Session, SessionSchema } from "../sessionManagement/newSessionstate";
 import crypto from "crypto";
+import { withLoggedOperation } from "../logging";
 
 export default class SessionManager {
 
-  // Get sessions collection
+  /** Resolve the MongoDB collection that stores conversation sessions. */
   private async getCollection(): Promise<Collection<Session>> {
     const db = await getDb();
     return db.collection<Session>("sessions");
   }
 
-  // Create a new session with initial orchestrator state
+  /** Create and persist a session with its initial orchestration state. */
   async createSession(customerId: string): Promise<Session> {
-    try {
+    return withLoggedOperation("persistence.session", "create", async () => {
       const now = new Date();
 
       const session: Session = SessionSchema.parse({
@@ -45,19 +46,15 @@ export default class SessionManager {
       await sessionCollection.insertOne(session);
 
       return session;
-
-    } catch (e) {
-      console.error("Failed to create session:", e);
-      throw e;
-    }
+    });
   }
 
-  // Retrieve an existing active session
+  /** Retrieve an unexpired active session for the given customer. */
   async getActiveSession(
     customerId: string,
     sessionId: string
   ): Promise<Session | null> {
-    try {
+    return withLoggedOperation("persistence.session", "lookup_active", async () => {
       const sessionCollection = await this.getCollection();
 
       return await sessionCollection.findOne({
@@ -66,19 +63,15 @@ export default class SessionManager {
         status: "ACTIVE",
         expiresAt: { $gt: new Date() },
       });
-
-    } catch (e) {
-      console.error("Failed to get active session:", e);
-      throw e;
-    }
+    });
   }
 
-  // Update session and orchestrator state
+  /** Persist updated orchestration state for an active session. */
   async updateSession(
     sessionId: string,
     updates: Partial<Session>
   ): Promise<void> {
-    try {
+    await withLoggedOperation("persistence.session", "update", async () => {
       const sessionCollection = await this.getCollection();
 
       const { sessionId: _id, customerId: _customerId, createdAt: _createdAt, ...safeUpdates } = updates;
@@ -92,19 +85,15 @@ export default class SessionManager {
           },
         }
       );
-
-    } catch (e) {
-      console.error("Failed to update session:", e);
-      throw e;
-    }
+    });
   }
 
-  // Close a session
+  /** Mark an active customer session as closed. */
   async closeSession(
     customerId: string,
     sessionId: string
   ): Promise<boolean> {
-    try {
+    return withLoggedOperation("persistence.session", "close", async () => {
       const sessionCollection = await this.getCollection();
 
       const result = await sessionCollection.updateOne(
@@ -118,10 +107,6 @@ export default class SessionManager {
       );
 
       return result.modifiedCount > 0;
-
-    } catch (e) {
-      console.error("Failed to close session:", e);
-      throw e;
-    }
+    });
   }
 }

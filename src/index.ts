@@ -14,6 +14,7 @@ import {
   createSessionToken,
   getSessionTokenExpiry,
 } from "./auth/sessionToken";
+import { logEvent, safeErrorType } from "./logging";
 
 const PORT = process.env.PORT || 3000;
 
@@ -28,11 +29,18 @@ const loginRequestSchema = z.object({
   email: z.string().trim().email().max(254),
 });
 
+// Authenticate the demo login and issue a session cookie.
 app.post("/api/login", async (request, response) => {
+  const startedAt = Date.now();
   if (
     process.env.NODE_ENV === "production" ||
     process.env.DEMO_AUTH_ENABLED !== "true"
   ) {
+    logEvent("warn", "http.request", {
+      operation: "login",
+      outcome: "disabled",
+      durationMs: Date.now() - startedAt,
+    });
     response.status(503).json({
       error: "Demo CIF/email login is disabled. Configure an approved identity provider.",
     });
@@ -41,6 +49,11 @@ app.post("/api/login", async (request, response) => {
 
   const credentials = loginRequestSchema.safeParse(request.body);
   if (!credentials.success) {
+    logEvent("warn", "http.request", {
+      operation: "login",
+      outcome: "invalid_input",
+      durationMs: Date.now() - startedAt,
+    });
     response.status(400).json({ error: "A valid CIF and email are required." });
     return;
   }
@@ -48,6 +61,11 @@ app.post("/api/login", async (request, response) => {
   try {
     const { cif, email } = credentials.data;
     if (!verifyCifAndEmail(cif, email)) {
+      logEvent("warn", "http.request", {
+        operation: "login",
+        outcome: "rejected",
+        durationMs: Date.now() - startedAt,
+      });
       response.status(401).json({ error: "CIF or email is incorrect." });
       return;
     }
@@ -69,24 +87,38 @@ app.post("/api/login", async (request, response) => {
       authenticated: true,
       expiresAt: expiresAt.toISOString(),
     });
+    logEvent("info", "http.request", {
+      operation: "login",
+      outcome: "success",
+      durationMs: Date.now() - startedAt,
+    });
   } catch (error) {
-    console.error("Login failed:", error);
+    logEvent("error", "http.request", {
+      operation: "login",
+      outcome: "failure",
+      durationMs: Date.now() - startedAt,
+      errorType: safeErrorType(error),
+    });
     response.status(500).json({ error: "Unable to complete login." });
   }
 });
 
+// Return a lightweight liveness response for the service.
 app.get("/api/health", (_request, response) => {
   response.json({ message: "Working fine!" });
 });
 
 app.use("/api", authenticateSessionToken);
 
+// Confirm that the request passed session authentication.
 app.get("/api/session", (request, response) => {
   response.setHeader("Cache-Control", "no-store");
   response.json({ authenticated: true });
 });
 
+// Revoke the authenticated session and clear its cookie.
 app.post("/api/logout", async (request, response) => {
+  const startedAt = Date.now();
   const customerId = request.authCustomerId;
   response.clearCookie("sessionToken", {
     httpOnly: true,
@@ -97,6 +129,11 @@ app.post("/api/logout", async (request, response) => {
   response.setHeader("Cache-Control", "no-store");
 
   if (!customerId) {
+    logEvent("warn", "http.request", {
+      operation: "logout",
+      outcome: "unauthenticated",
+      durationMs: Date.now() - startedAt,
+    });
     response.status(401).json({ error: "Authentication is required." });
     return;
   }
@@ -104,19 +141,41 @@ app.post("/api/logout", async (request, response) => {
   try {
     await revokeAuthCustomerSession(customerId);
     response.json({ authenticated: false });
+    logEvent("info", "http.request", {
+      operation: "logout",
+      outcome: "success",
+      durationMs: Date.now() - startedAt,
+    });
   } catch (error) {
-    console.error("Logout failed:", error);
+    logEvent("error", "http.request", {
+      operation: "logout",
+      outcome: "failure",
+      durationMs: Date.now() - startedAt,
+      errorType: safeErrorType(error),
+    });
     response.status(500).json({ error: "Unable to complete logout." });
   }
 });
 
+// Validate and dispatch without logging the message or session ID.
 app.post("/api/chat", async (request, response) => {
+  const startedAt = Date.now();
   const body = request.body as { message?: unknown };
   if (typeof body.message !== "string" || !body.message.trim()) {
+    logEvent("warn", "http.request", {
+      operation: "chat",
+      outcome: "invalid_input",
+      durationMs: Date.now() - startedAt,
+    });
     response.status(400).json({ error: "Message is required." });
     return;
   }
   if (!request.customerCif) {
+    logEvent("warn", "http.request", {
+      operation: "chat",
+      outcome: "unauthenticated",
+      durationMs: Date.now() - startedAt,
+    });
     response.status(401).json({ error: "Authentication is required." });
     return;
   }
@@ -130,18 +189,34 @@ app.post("/api/chat", async (request, response) => {
 
     response.setHeader("X-Session-Id", result.sessionId);
     response.json(result);
+    logEvent("info", "http.request", {
+      operation: "chat",
+      outcome: "success",
+      durationMs: Date.now() - startedAt,
+    });
   } catch (error) {
-    console.error("Chat request failed:", error);
+    logEvent("error", "http.request", {
+      operation: "chat",
+      outcome: "failure",
+      durationMs: Date.now() - startedAt,
+      errorType: safeErrorType(error),
+    });
     response.status(500).json({ error: "Unable to process chat request." });
   }
 });
 
+// Serve the chat client page.
 app.get("/chat", (_request, response) => {
   response.sendFile(
     fileURLToPath(new URL("../public/index.html", import.meta.url)),
   );
 });
 
+// Report that the HTTP server is accepting requests.
 app.listen(PORT, () => {
-  console.log(`Server is running on port ${PORT}`);
+  logEvent("info", "http.server", {
+    operation: "listen",
+    outcome: "ready",
+    port: PORT,
+  });
 });

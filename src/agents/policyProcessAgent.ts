@@ -6,6 +6,7 @@ import {
   getPolicyRuleTool,
   searchPolicyRulesTool,
 } from "../tools/policyRetrievalTools";
+import { withLoggedOperation } from "../logging";
 
 const policyProcessPrompt = `You are the Policy & Process specialist for a loan servicing assistant.
 
@@ -25,14 +26,20 @@ Rules:
 
 const policyTools = [searchPolicyRulesTool, getPolicyRuleTool];
 
+/** Answer a general policy or servicing-process question from policy rules. */
 export async function answerPolicyProcessQuestion(question: string) {
   const agent = getAgent("medium", {
     tools: policyTools,
     systemPrompt: policyProcessPrompt,
   });
-  const result = await agent.invoke({
-    messages: [{ role: "user", content: question }],
-  });
+  const result = await withLoggedOperation(
+    "agent.policy_process",
+    "invoke",
+    () =>
+      agent.invoke({
+        messages: [{ role: "user", content: question }],
+      }),
+  );
   const response: AgentOutput = result.structuredResponse;
 
   return {
@@ -42,8 +49,11 @@ export async function answerPolicyProcessQuestion(question: string) {
 }
 
 export const policyProcessAgentTool = tool(
+  // Log tool outcomes without including the policy question or answer.
   async ({ question }) =>
-    JSON.stringify(await answerPolicyProcessQuestion(question)),
+    withLoggedOperation("tool.execution", "policy_process_agent", async () =>
+      JSON.stringify(await answerPolicyProcessQuestion(question)),
+    ),
   {
     name: "policy_process_agent",
     description:

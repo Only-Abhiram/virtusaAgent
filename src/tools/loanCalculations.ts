@@ -92,6 +92,7 @@ const productRules: Record<
   },
 };
 
+/** Round to the nearest integer using Python-compatible half-even behavior. */
 function roundLikePython(value: number): number {
   const lower = Math.floor(value);
   const fraction = value - lower;
@@ -101,6 +102,7 @@ function roundLikePython(value: number): number {
   return Math.round(value);
 }
 
+/** Find the indicative annual rate for a product and credit score. */
 export function rateForProduct(
   product: LoanProduct,
   cibilScore: number,
@@ -108,6 +110,7 @@ export function rateForProduct(
   return rateTable[product].find(([minimum]) => cibilScore >= minimum)?.[1] ?? null;
 }
 
+/** Calculate the monthly EMI for a principal, annual rate, and term. */
 export function calculateEmi(
   principal: number,
   annualRate: number,
@@ -124,6 +127,7 @@ export function calculateEmi(
   return roundLikePython((principal * monthlyRate * factor) / (factor - 1));
 }
 
+/** Calculate the maximum principal supported by a given EMI amount. */
 function maxPrincipalForEmi(
   emiAmount: number,
   annualRate: number,
@@ -134,6 +138,7 @@ function maxPrincipalForEmi(
   return Math.floor((emiAmount * (factor - 1)) / (monthlyRate * factor));
 }
 
+/** Simulate repayments to estimate term and cumulative interest. */
 function simulateRepayment(
   balance: number,
   annualRate: number,
@@ -158,6 +163,7 @@ function simulateRepayment(
   return { months, totalInterest };
 }
 
+/** Estimate the charges and repayment impact of a part-prepayment. */
 export function calculatePartPrepayment(
   product: LoanProduct,
   principalOutstanding: number,
@@ -196,12 +202,14 @@ export function calculatePartPrepayment(
   };
 }
 
+/** Calculate the whole-day interval between two ISO calendar dates. */
 function daysBetween(firstDate: string, secondDate: string): number {
   const first = Date.parse(`${firstDate}T00:00:00Z`);
   const second = Date.parse(`${secondDate}T00:00:00Z`);
   return Math.round((second - first) / 86_400_000);
 }
 
+/** Build an indicative foreclosure quote from loan and charge inputs. */
 export function calculateForeclosureQuote(input: {
   product: LoanProduct;
   principalOutstanding: number;
@@ -243,6 +251,7 @@ export function calculateForeclosureQuote(input: {
   };
 }
 
+/** Assess new-loan affordability against the configured sample criteria. */
 export function assessNewLoanEligibility(input: {
   product: LoanProduct;
   age: number;

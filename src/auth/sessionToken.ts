@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 const tokenLifetimeMs = 30 * 60 * 1000;
 const tokenIssuer = "loan-servicing-agent";
 
+/** Load the configured HMAC secret or reject unsafe token configuration. */
 function getTokenSecret(): string {
   const secret = process.env.SESSION_TOKEN_SECRET;
   if (!secret || Buffer.byteLength(secret, "utf8") < 32) {
@@ -11,10 +12,12 @@ function getTokenSecret(): string {
   return secret;
 }
 
+/** Compute the default expiration timestamp for an issued session token. */
 export function getSessionTokenExpiry(now = new Date()): Date {
   return new Date(now.getTime() + tokenLifetimeMs);
 }
 
+/** Create a signed, time-limited session token for the customer identifier. */
 export function createSessionToken(
   customerId: string,
   expiresAt: Date,
@@ -42,6 +45,7 @@ export function createSessionToken(
   return `${encodedPayload}.${signature}`;
 }
 
+/** Verify token signature and claims, returning its customer identifier. */
 export function verifySessionToken(token: string): string | null {
   if (!token || token.length > 4096) return null;
 

@@ -6,14 +6,16 @@ import { getDirectLoanAccountResponse } from "../agents/loanAccountExplainerAgen
 import { getAgent } from "../llms/modelSelector";
 import { AgentOutput } from "./agentOutputSchema";
 import { recordEscalation } from "../sessionManagement/escalationManager";
+import { getLoanAccountFollowUpQuestion } from "./loanAccountFollowUp";
+import { logEvent, withLoggedOperation } from "../logging";
 
 export default class Orchestrator {
-
+    /** Route a conversation turn and persist the resulting orchestration state. */
     async execute(
         session: Session,
         message: string
     ): Promise<OrchestratorResult> {
-
+      return withLoggedOperation("orchestration.turn", "execute", async () => {
         // 1. Add the incoming user message
         session.messages.push({
             role: "user",
@@ -21,11 +23,18 @@ export default class Orchestrator {
             timestamp: new Date()
         });
 
-        const directAccountResponse = getDirectLoanAccountResponse(
-            message,
+        const directQuestion =
+            getLoanAccountFollowUpQuestion(session.messages.slice(0, -1), message) ??
+            message;
+        const directAccountResponse = await getDirectLoanAccountResponse(
+            directQuestion,
             session.customerId,
         );
         if (directAccountResponse) {
+            logEvent("info", "orchestration.route", {
+                operation: "loan_account",
+                outcome: "direct_response",
+            });
             session.messages.push({
                 role: "assistant",
                 content: directAccountResponse.message,
@@ -65,15 +74,28 @@ CURRENT SESSION STATE (use this as ground truth; update fields in your final str
         })
 
         // Convert everything into single messages array and invoke the ReAct agent
-        const result = await agent.invoke({
-            messages: session.messages.map((m) => ({
-                role: m.role,
-                content: m.content,
-            })),
+        logEvent("info", "orchestration.route", {
+            operation: "agent",
+            outcome: "invoke",
         });
+        const result = await withLoggedOperation(
+            "orchestration.agent",
+            "invoke",
+            () =>
+                agent.invoke({
+                    messages: session.messages.map((m) => ({
+                        role: m.role,
+                        content: m.content,
+                    })),
+                }),
+        );
 
         // 5. Extract the structured decision
         const decision: AgentOutput = result.structuredResponse;
+        logEvent("info", "orchestration.decision", {
+            operation: "handle_output",
+            outcome: decision.type,
+        });
 
         // 6. Save only the assistant's final message in your MessageSchema format
         session.messages.push({
@@ -130,16 +152,18 @@ CURRENT SESSION STATE (use this as ground truth; update fields in your final str
                     updatedState: session,
                 };
         }
+      });
     }
 }
 
-
+/** Convert structured key/value entries to the session's record format. */
 function arrayToRecord(
     items: Array<{ key: string; value: string }>
 ): Record<string, any> {
     return Object.fromEntries(items.map((item) => [item.key, item.value]));
 }
 
+/** Convert structured tool results to the session's record format. */
 function toolResultsToRecord(
     items: Array<{ toolName: string; result: string }>
 ): Record<string, any> {

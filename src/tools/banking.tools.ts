@@ -1,5 +1,5 @@
 export const bankingAPI = {
-
+    /** Return the sample loan details for a customer. */
     async getLoanDetails(customerId: string) {
       return {
         customerId,
@@ -13,6 +13,7 @@ export const bankingAPI = {
       };
     },
   
+    /** Return the sample payment schedule for a customer. */
     async getPaymentDetails(customerId: string) {
       return {
         customerId,
@@ -23,6 +24,7 @@ export const bankingAPI = {
       };
     },
   
+    /** Return the sample eligibility decision for a customer. */
     async checkEligibility(customerId: string) {
       return {
         customerId,

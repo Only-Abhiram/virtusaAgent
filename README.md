@@ -1,48 +1,128 @@
-# Loan Servicing Agent: Implementation Plan
+# Bharat Bank Loan Servicing Agent
 
-## What exists today
+A prototype conversational assistant for answering loan-servicing questions using fictional customer data, sample bank policies, and an Azure OpenAI-compatible model endpoint.
 
-- The TypeScript orchestration flow is in `src/orchestrator/orchestrator.ts`. It creates one LangChain agent, passes it the prompt and tools from `src/orchestrator/orchestratorTools.ts`, then stores the structured response and updated workflow state.
-- The current prompt and registered tool are weather-specific. `src/tools/banking.tools.ts` has placeholder responses; it is not connected to the sample bank database.
-- `bank_data/` contains a fictional sample bank dataset: policy Markdown, a SQLite database and JSON exports, Python data/calculation helpers, formulas, and 42 labelled test questions. The sample date is frozen at 16-Dec-2026.
+## Problem statement
 
-The sample data is enough to prototype policy answers, document requirements, eligibility checks, and explanations grounded in payment and ledger records. It is not a production source of truth or a live connection to a real bank.
+Loan servicing questions often require an employee to gather information from multiple systems: customer and loan profiles, payment history, charges, policies, eligibility rules, and service requests. Questions such as “Why did my payment change?”, “Can I defer my next payment?”, and “What documents do I need?” require joining those facts and explaining the applicable process.
 
-## Recommended first version
+The problem statement describes an agentic, forward-deployed solution that can investigate servicing workflows, connect to enterprise systems, recommend or execute next steps, and keep people in control of decisions that require judgment or approval. Its intended users include customers, loan-servicing agents, and relationship managers.
 
-Start with **two specialist agents**, not four. Add a third only after the eligibility checks have a reliable deterministic implementation. Keep the existing orchestrator as the single entry point and preserve its structured output and session-state contract.
+This repository is a prototype of that direction, not an enterprise deployment. It demonstrates customer-facing chat, policy retrieval, sample account investigation, and indicative checks. It does not connect to live bank systems or execute servicing actions.
 
-1. **Policy & Process** — answers general questions about products, fees, repayment, deferment, payment-date changes, and required documents using the policy files. It explains the published process; it does not submit requests or promise an outcome.
-2. **Loan Account Explainer** — answers account-specific questions such as why a payment or charge changed. It uses authorized loan, installment, ledger, and service-ticket records, then retrieves any referenced policy to explain the event. It distinguishes recorded facts from interpretation and says when the records do not establish a reason.
-3. **Eligibility & Options (later)** — assesses deferment, modification, and similar criteria using explicit rules and verified customer facts. It explains unmet or unknown criteria and remains an indicative assessment, not an approval.
+## Current solution
 
-Do not create a fourth specialist initially. Product questions can stay with Policy & Process unless evaluation later shows a distinct product-enquiry workload.
+The Express application serves a browser-based Bharat Bank login and chat interface. Authenticated messages go through a LangChain orchestrator, which routes general policy questions to the **Policy & Process** specialist and customer-specific questions to the **Loan Account & Servicing** specialist. The account specialist uses CIF-scoped tools, calculations, and policy lookups; selected account explanations are handled deterministically from sample ledger evidence.
 
-## Tools to build
+```text
+Browser
+  -> Express API and demo-cookie authentication
+  -> MongoDB conversation/session persistence
+  -> Orchestrator
+       -> Policy & Process specialist -> local policy documents
+       -> Loan Account specialist -> read-only SQLite tools/calculations
+  -> Response and updated conversation state
+```
 
-Keep tools small, read-only, and narrowly scoped; let the specialists decide how to explain their results.
+### What the prototype can answer
 
-- **Policy retrieval:** split each policy Markdown file at its rule headings, retain the rule ID and any available version/effective-date metadata, and provide search plus exact-rule lookup. Start with a lightweight local index; the current corpus does not justify a separate vector database.
-- **Customer-scoped loan reads:** expose only the records needed for the question, such as a customer's loans, installment schedule, payment ledger/charges, and service tickets. Reuse the SQLite sample data and `bank_data/tools.py` as the behavioral reference; keep the tool interface compatible with the existing TypeScript/LangChain tool registration.
-- **Deterministic calculations and checks:** use the formulas and calculation helpers for schedules, charges, and eligibility criteria rather than asking the language model to do financial arithmetic. Return inputs, rule references, and a clear result for each check.
+- General questions about sample loan policies, processes, fees, and document requirements.
+- Sample account overviews and details, next EMI, amounts due, payment/charge history, mandates, and service tickets.
+- Indicative checks for deferment, payment-date change, waiver, restructuring, and new-loan eligibility, plus EMI, foreclosure, and part-prepayment estimates.
+- Selected explanations of account changes using sample ledger events and supporting policy rules.
 
-The authenticated customer identity must come from trusted application/session context, never from a customer ID or CIF in the user's message. Resolve which loan to use when a customer has multiple loans. Keep all tools read-only in this phase: “Can I defer?” may receive an explanation or assessment, but must not trigger a deferment or change a payment date.
+Tool checks and estimates are **not approvals**. The prototype does not pay, defer, modify, or otherwise change a loan, submit a request, or create a human-serviced case. `ESCALATE` records an event in MongoDB; it does not notify an employee.
 
-## Execution sequence
+### Main components
 
-1. **Turn the sample data into a baseline.** Review the policy rule IDs and the 42 labelled questions. Use their expected routes, tools, and policy sources as acceptance criteria; note which scenarios need a clarification, especially customers with multiple loans.
-2. **Build the data tools before agents.** Add policy search/lookup and the minimum loan/ledger reads needed for the labelled questions. Add deterministic calculation/eligibility functions only where a test case needs them. Verify customer scoping, missing-record behavior, and provenance in tool results.
-3. **Integrate the first two specialists.** Replace the weather-only prompt and tool registration in `src/orchestrator/orchestratorTools.ts`. Route policy/process questions to Policy & Process and record-specific “why” questions to Loan Account Explainer. Keep `Orchestrator.execute` and the existing response schema as the outer workflow; implement specialists through the current model/tool layer rather than replacing the orchestration framework.
-4. **Evaluate, then add eligibility.** Run the labelled question set and compare routes, tool calls, cited policy IDs, and final answers with expectations. Fix retrieval/routing gaps before adding the Eligibility & Options specialist. Add it only when the deterministic checks can explain their inputs and outcomes.
+- `public/` — static login and chat UI.
+- `src/index.ts` — Express routes, static hosting, and API authentication.
+- `src/orchestrator/` and `src/agents/` — structured orchestration and the two specialists.
+- `src/tools/` — CIF-scoped account reads, calculations, and policy search.
+- `src/sessionManagement/`, `src/messageManager/`, and `src/db/` — MongoDB sessions, messages, authentication mappings, and escalation events.
+- `bank_data/data/loan_bank.db` — local SQLite sample customer and loan records, opened read-only by account tools.
+- `bank_data/policies/` — local Markdown policy rules, searched by keyword scoring and exact rule ID (not vector RAG).
+- `tests/` — focused account-handling and tool-schema regression tests.
 
-## Completion criteria for the first milestone
+The sample data is fictional and frozen as of **2026-12-16**. Login verifies a CIF/email pair against that local data. Never connect real customer information to this prototype.
 
-- Policy answers use retrieved policy text and identify the supporting rule; missing or conflicting evidence is reported rather than guessed.
-- Payment-change explanations are tied to the customer's loan records and relevant ledger/policy evidence; unsupported causes are not invented.
-- Deferment, payment-date, modification, and document questions are routed to the right policy or assessment path, with a clarifying question when product/loan context is ambiguous.
-- The sample question set passes its expected route/tool/policy checks, including multi-loan and missing-data cases.
-- No tool can read another customer's records based on model-supplied identity, and no tool changes loan state.
+## Setup
 
-## Before using real customer data
+### Prerequisites
 
-The `bank_data` examples are fictional and frozen in time. Replace them with approved, current sources; establish the authenticated identity-to-account mapping and authorization boundary; and review privacy, audit, retention, and operational requirements before connecting any production records or enabling write actions.
+- Node.js 22.13 or newer and npm. Account tools use Node's built-in `node:sqlite`.
+- A MongoDB instance reachable from the application.
+- An Azure OpenAI-compatible endpoint and API key with the configured `gpt-4.1-mini` deployment and strict tool/function-calling support.
+
+### Configure environment
+
+Install dependencies and copy the sample environment file:
+
+```powershell
+npm ci
+Copy-Item .env.example .env
+```
+
+On macOS/Linux, use `cp .env.example .env`.
+
+Set the values in `.env`:
+
+| Variable | Purpose |
+|---|---|
+| `MONGODB_URI` | MongoDB connection URI. Required. |
+| `MONGODB_DB` | Database name; the sample uses `loanAgent`. |
+| `NODE_ENV` | Use `development` for local demo login. |
+| `AZURE_ENDPOINT` | Azure OpenAI-compatible API base endpoint. Required for model-backed questions. |
+| `AZURE_API_KEY` | API key for the configured endpoint. Keep private. |
+| `DEMO_AUTH_ENABLED` | Set to `true` for local CIF/email demo login. Login is disabled in production. |
+| `SESSION_TOKEN_SECRET` | Random secret of at least 32 bytes for signing session tokens. |
+| `PORT` | Optional HTTP port; defaults to `3000`. |
+
+Generate a local session-token secret in PowerShell and copy its output into `.env`:
+
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+Do not commit `.env` or share its secrets. Use a CIF/email pair that matches a record in the fictional `customers` table; credentials are not reproduced in this README.
+
+### Run locally
+
+```powershell
+npm run dev
+```
+
+Open `http://localhost:3000`. The backend serves the frontend from the same origin. To run the compiled server instead:
+
+```powershell
+npm run build
+npm start
+```
+
+Useful endpoints:
+
+- `GET /api/health` — basic process liveness response; it does not verify every dependency.
+- `POST /api/login` — demo CIF/email login.
+- `GET /api/session` — checks the current cookie session.
+- `POST /api/chat` — sends a chat message; subsequent turns use the returned session ID in `X-Session-Id`.
+- `POST /api/logout` — revokes the demo session and clears the cookie.
+
+### Verify changes
+
+```powershell
+npm test
+npm run build
+```
+
+The tests use the local sample database and do not require MongoDB or model credentials. A live browser/model-backed smoke test requires the environment dependencies above.
+
+## Security and prototype limitations
+
+- Demo CIF/email login is not bank-grade authentication and is disabled when `NODE_ENV=production`.
+- The HMAC session cookie is HttpOnly and expires after 30 minutes; the CIF is resolved server-side and account reads are scoped to it.
+- Account tools are read-only and query the local sample database. No live core-banking, payment, bureau, document, CRM, or case-management integration exists.
+- Model output and eligibility calculations are not authoritative. Policies, criteria, and data must be validated against approved bank sources before real use.
+- Conversation state and escalation snapshots are stored in MongoDB. Define production retention, access control, encryption, and data-minimization requirements before deployment.
+- Backend logs use structured events. Some operation failures also print raw error objects; treat logs as potentially sensitive and sanitize that output before production.
+
+For the full current architecture, risks, data flows, and suggested diagrams, see [`totolInfo.md`](totolInfo.md). The original requirements are in [`problemStatement.txt`](problemStatement.txt), and the tool inventory is in [`toolsInfo.md`](toolsInfo.md).
